@@ -404,6 +404,135 @@
     .hidden {
       display: none !important;
     }
+
+    /* 사진 글자 인식(OCR) */
+    .photo-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border: 1px dashed var(--accent);
+      border-radius: 12px;
+      background: var(--accent-soft);
+    }
+
+    .photo-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .photo-desc {
+      margin: 4px 0 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .photo-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .photo-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .progress-track {
+      margin-top: 8px;
+      height: 8px;
+      border-radius: 99px;
+      background: var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .ocr-msg {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .ocr-msg.error {
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .ocr-msg.ok {
+      border-color: var(--accent);
+    }
+
+    .photo-preview {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .photo-preview img {
+      width: 64px;
+      height: 64px;
+      flex: none;
+      object-fit: cover;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .photo-preview-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .field-flash {
+      animation: fieldFlash 1.4s ease;
+    }
+
+    @keyframes fieldFlash {
+      0% {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      100% {
+        background: var(--bg);
+        border-color: var(--border);
+      }
+    }
   </style>
 </head>
 <body>
@@ -442,6 +571,33 @@
     <div class="card hidden" id="form-card">
       <h2 id="form-title" style="margin:0;font-size:1rem;">새 고객 추가</h2>
       <input type="hidden" id="edit-id" value="" />
+
+      <div class="photo-box" id="photo-box">
+        <div class="photo-head">📷 사진 찍어서 채우기</div>
+        <p class="photo-desc">
+          고객 확인서를 사진으로 찍거나 앨범에서 고르면, 글자를 읽어 아래 칸을 자동으로 채워 드립니다.
+          사진은 서버로 보내지 않고 이 기기 안에서만 처리됩니다.
+        </p>
+        <div class="photo-actions">
+          <button type="button" class="btn btn-sm" id="photo-camera-btn">📷 사진 찍기</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="photo-album-btn">🖼️ 앨범에서 고르기</button>
+        </div>
+        <input type="file" id="photo-camera-input" accept="image/*" capture="environment" class="hidden" />
+        <input type="file" id="photo-album-input" accept="image/*" class="hidden" />
+        <div class="photo-preview hidden" id="photo-preview">
+          <img id="photo-preview-img" alt="선택한 사진 미리보기" />
+          <div class="photo-preview-text" id="photo-preview-text"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="photo-reset-btn">지우기</button>
+        </div>
+        <div class="photo-status hidden" id="photo-status">
+          <span class="spinner"></span>
+          <span id="photo-status-text">사진에서 글자를 읽는 중...</span>
+        </div>
+        <div class="progress-track hidden" id="photo-progress-track">
+          <div class="progress-fill" id="photo-progress-fill"></div>
+        </div>
+        <div class="ocr-msg hidden" id="ocr-msg"></div>
+      </div>
       <div class="form-grid">
         <div>
           <label for="f-no">고객번호</label>
@@ -535,6 +691,456 @@
         address: document.getElementById("f-addr"),
         note: document.getElementById("f-note"),
       };
+
+      /* ------------------------------------------------------------------
+         사진 글자 인식 (Tesseract.js v5, 브라우저 안에서만 동작)
+         - 사진은 외부 서버로 전송하지 않고, 인식에 필요한 엔진/언어 데이터만 CDN에서 받습니다.
+         - 인식 결과는 아래 칸에 채워지고, 사용자가 고쳐서 저장합니다.
+      ------------------------------------------------------------------ */
+      const photoCameraBtn = document.getElementById("photo-camera-btn");
+      const photoAlbumBtn = document.getElementById("photo-album-btn");
+      const photoCameraInput = document.getElementById("photo-camera-input");
+      const photoAlbumInput = document.getElementById("photo-album-input");
+      const photoPreview = document.getElementById("photo-preview");
+      const photoPreviewImg = document.getElementById("photo-preview-img");
+      const photoPreviewText = document.getElementById("photo-preview-text");
+      const photoResetBtn = document.getElementById("photo-reset-btn");
+      const photoStatus = document.getElementById("photo-status");
+      const photoStatusText = document.getElementById("photo-status-text");
+      const photoProgressTrack = document.getElementById("photo-progress-track");
+      const photoProgressFill = document.getElementById("photo-progress-fill");
+      const ocrMsg = document.getElementById("ocr-msg");
+
+      const OCR_TESSERACT_URLS = [
+        "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
+        "https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js",
+      ];
+      const OCR_STATUS_KO = {
+        "loading tesseract core": "글자 인식 엔진을 준비하는 중...",
+        "initializing tesseract": "글자 인식 엔진을 준비하는 중...",
+        "loading language traineddata": "한국어 글자 데이터를 준비하는 중... (처음 한 번만)",
+        "initializing api": "인식 준비 중...",
+        "recognizing text": "사진에서 글자를 읽는 중...",
+      };
+      const FIELD_LABELS = {
+        customerNo: "고객번호",
+        customerName: "고객성함",
+        phone: "전화번호",
+        contractDate: "계약일",
+        expiryDate: "만기일",
+        address: "주소",
+      };
+
+      let ocrRunning = false;
+      let previewUrl = null;
+      let tesseractLoading = null;
+
+      function setOcrBusy(on) {
+        photoStatus.classList.toggle("hidden", !on);
+        photoProgressTrack.classList.toggle("hidden", !on);
+        photoCameraBtn.disabled = on;
+        photoAlbumBtn.disabled = on;
+        photoResetBtn.disabled = on;
+        if (on) {
+          photoCameraBtn.textContent = "글자를 읽는 중...";
+          photoAlbumBtn.classList.add("hidden");
+        } else {
+          photoCameraBtn.textContent = "📷 사진 찍기";
+          photoAlbumBtn.classList.remove("hidden");
+        }
+      }
+
+      function setOcrProgress(pct, label) {
+        const v = typeof pct === "number" ? Math.max(0, Math.min(100, pct)) : null;
+        if (v !== null) photoProgressFill.style.width = v + "%";
+        if (label) photoStatusText.textContent = label;
+      }
+
+      function showOcrMsg(text, kind) {
+        ocrMsg.textContent = text;
+        ocrMsg.className = "ocr-msg" + (kind ? " " + kind : "");
+        ocrMsg.classList.remove("hidden");
+      }
+
+      function clearOcrMsg() {
+        ocrMsg.textContent = "";
+        ocrMsg.classList.add("hidden");
+      }
+
+      function resetPhotoUI() {
+        if (ocrRunning) return;
+        photoPreview.classList.add("hidden");
+        photoPreviewImg.removeAttribute("src");
+        photoPreviewText.textContent = "";
+        if (previewUrl) {
+          URL.revokeObjectURL(previewUrl);
+          previewUrl = null;
+        }
+        photoProgressFill.style.width = "0%";
+        photoStatusText.textContent = "사진에서 글자를 읽는 중...";
+        clearOcrMsg();
+      }
+
+      function previewPhoto(file) {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(file);
+        photoPreviewImg.src = previewUrl;
+        const mb = file.size ? (file.size / 1024 / 1024).toFixed(1) + "MB" : "";
+        photoPreviewText.textContent = [file.name || "선택한 사진", mb].filter(Boolean).join(" · ");
+        photoPreview.classList.remove("hidden");
+      }
+
+      function withTimeout(promise, ms, code) {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(code)), ms);
+          promise.then(
+            (v) => {
+              clearTimeout(timer);
+              resolve(v);
+            },
+            (e) => {
+              clearTimeout(timer);
+              reject(e);
+            }
+          );
+        });
+      }
+
+      function loadTesseract() {
+        if (window.Tesseract) return Promise.resolve(window.Tesseract);
+        if (tesseractLoading) return tesseractLoading;
+        tesseractLoading = new Promise((resolve, reject) => {
+          let idx = 0;
+          const tryNext = () => {
+            if (idx >= OCR_TESSERACT_URLS.length) {
+              tesseractLoading = null;
+              reject(new Error("engine_load_failed"));
+              return;
+            }
+            const script = document.createElement("script");
+            script.src = OCR_TESSERACT_URLS[idx++];
+            script.async = true;
+            script.onload = () => {
+              if (window.Tesseract) resolve(window.Tesseract);
+              else tryNext();
+            };
+            script.onerror = () => {
+              script.remove();
+              tryNext();
+            };
+            document.head.appendChild(script);
+          };
+          tryNext();
+        });
+        return tesseractLoading;
+      }
+
+      // 사진을 인식하기 좋게: 너무 큰 사진은 줄이고, 회색조 + 약간의 대비 보정
+      function prepareImage(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const maxSide = 2200;
+              const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+              const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+              const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0, w, h);
+              try {
+                const data = ctx.getImageData(0, 0, w, h);
+                const px = data.data;
+                for (let i = 0; i < px.length; i += 4) {
+                  let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+                  g = (g - 128) * 1.35 + 128;
+                  g = g < 0 ? 0 : g > 255 ? 255 : g;
+                  px[i] = px[i + 1] = px[i + 2] = g;
+                }
+                ctx.putImageData(data, 0, 0);
+              } catch (_) {
+                /* 캔버스 픽셀 접근이 막혀도 원본 그대로 인식 시도 */
+              }
+              URL.revokeObjectURL(url);
+              resolve(canvas.toDataURL("image/jpeg", 0.92));
+            } catch (e) {
+              URL.revokeObjectURL(url);
+              reject(new Error("image_load_failed"));
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("image_load_failed"));
+          };
+          img.src = url;
+        });
+      }
+
+      // 숫자 자리에 잘못 읽힌 영문자를 보정 (O→0, l/I→1)
+      function fixNumChars(s) {
+        return String(s || "")
+          .replace(/[OoQ]/g, "0")
+          .replace(/[lI|]/g, "1");
+      }
+
+      function toIsoDate(y, m, d) {
+        const Y = parseInt(y, 10);
+        const M = parseInt(m, 10);
+        const D = parseInt(d, 10);
+        if (!(Y >= 1990 && Y <= 2099) || !(M >= 1 && M <= 12) || !(D >= 1 && D <= 31)) return "";
+        return Y + "-" + String(M).padStart(2, "0") + "-" + String(D).padStart(2, "0");
+      }
+
+      function findDates(line) {
+        const out = [];
+        const re = /((?:19|20)\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})\s*일?/g;
+        let m;
+        while ((m = re.exec(line))) {
+          const v = toIsoDate(m[1], m[2], m[3]);
+          if (v) out.push(v);
+        }
+        return out;
+      }
+
+      function matchCustomerNo(s) {
+        const t = fixNumChars(s);
+        const m = t.match(/(\d{1,2})\s*[-–—]\s*(\d{2})\s*[-–—]\s*(\d{6})\s*[-–—]\s*(\d{4})/);
+        if (m) return m[1] + "-" + m[2] + "-" + m[3] + "-" + m[4];
+        const m2 = t.match(/(\d{12,14})/);
+        if (m2) {
+          const d = m2[1];
+          return d.slice(0, d.length - 12) + "-" + d.slice(-12, -10) + "-" + d.slice(-10, -4) + "-" + d.slice(-4);
+        }
+        return "";
+      }
+
+      function cleanupName(v) {
+        let s = String(v || "").replace(/^[\s:：\/·|\-]+/, "").trim();
+        s = s.split(/\s{2,}/)[0];
+        s = s.replace(/(사업자|전화|핸드폰|휴대폰|주소|설치|계약|구분|번호|대표자).*$/, "").trim();
+        s = s.replace(/[\s:：\/·|\-]+$/, "").trim();
+        if (!s) return "";
+        if (/^[\d\s\-]+$/.test(s)) return "";
+        if (/^(법인|개인|구분|상호|성명|고객명|고객성함|확인서)$/.test(s)) return "";
+        if (s.length > 40) s = s.slice(0, 40).trim();
+        return s;
+      }
+
+      function isAddressLike(v) {
+        if (!v || v.length < 6) return false;
+        if (/^(주소|설치|접수|특이)/.test(v)) return false;
+        return /[시도군구읍면로길동리]/.test(v) && /[가-힣]/.test(v);
+      }
+
+      function parseOcrText(rawText) {
+        const text = String(rawText || "").replace(/\r/g, "\n").replace(/\u00a0/g, " ");
+        const lines = text
+          .split("\n")
+          .map((l) => l.replace(/[|｜]/g, " ").replace(/\s+/g, " ").trim())
+          .filter(Boolean);
+        const flat = lines.join("\n");
+        const res = { customerNo: "", customerName: "", phone: "", contractDate: "", expiryDate: "", address: "" };
+
+        // 고객번호
+        for (let i = 0; i < lines.length; i++) {
+          if (!/고객\s*번호|고객\s*no/i.test(lines[i]) && !(lines[i + 1] && /고객\s*번호|고객\s*no/i.test(lines[i + 1]))) continue;
+          const v = matchCustomerNo(lines[i]) || matchCustomerNo(lines[i + 1] || "");
+          if (v) {
+            res.customerNo = v;
+            break;
+          }
+        }
+        if (!res.customerNo) {
+          for (const line of lines) {
+            const v = matchCustomerNo(line);
+            if (v) {
+              res.customerNo = v;
+              break;
+            }
+          }
+        }
+
+        // 계약일 / 만기일 (표 라벨 기준)
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const next = lines[i + 1] || "";
+          const ds = findDates(line);
+          const target = ds.length ? ds : findDates(next);
+          if (!target.length) continue;
+          const isExpiry = /만료|만기|종료/.test(line);
+          const isContract = /계약\s*일|계약일자|계약\s*일자/.test(line);
+          if (isExpiry && !res.expiryDate) res.expiryDate = target[0];
+          else if (isContract && !isExpiry && !res.contractDate) res.contractDate = target[0];
+        }
+
+        // 라벨을 못 읽었을 때: 가장 이른 날짜 = 계약일, 가장 늦은 날짜 = 만기일
+        if (!res.contractDate || !res.expiryDate) {
+          const all = [];
+          lines.forEach((l) => findDates(l).forEach((d) => all.push(d)));
+          const uniq = Array.from(new Set(all)).sort();
+          if (uniq.length) {
+            if (!res.contractDate) res.contractDate = uniq[0];
+            if (!res.expiryDate) {
+              const later = uniq.filter((d) => d > res.contractDate);
+              res.expiryDate = later.length ? later[later.length - 1] : "";
+            }
+          }
+        }
+
+        // 고객성함 / 상호
+        const namePatterns = [
+          /고객\s*명\s*[/·]?\s*상\s*호\s*[:：]?\s*([^\n]+)/,
+          /고객\s*성함\s*[:：]?\s*([^\n]+)/,
+          /계약\s*자\s*명\s*[:：]?\s*([^\n]+)/,
+          /성\s*명\s*[:：]?\s*([^\n]+)/,
+          /상\s*호\s*[:：]?\s*([^\n]+)/,
+        ];
+        for (const re of namePatterns) {
+          const m = flat.match(re);
+          if (!m) continue;
+          const v = cleanupName(m[1]);
+          if (v) {
+            res.customerName = v;
+            break;
+          }
+        }
+
+        // 주소
+        for (let i = 0; i < lines.length; i++) {
+          const m = lines[i].match(/주\s*소\s*[:：]?\s*(.*)$/);
+          if (!m) continue;
+          let v = (m[1] || "").trim();
+          if (!v && lines[i + 1]) v = lines[i + 1];
+          v = v.replace(/^[:：\/\-·|]+\s*/, "").trim();
+          v = v.split(/(설치\s*시|접수\s*시|특이\s*사항|전화\s*번호|핸드폰)/)[0].trim();
+          if (isAddressLike(v)) {
+            res.address = v;
+            break;
+          }
+        }
+
+        // 전화번호
+        const PHONE_RE = /(0\d{1,2})\s*[-–—.·]?\s*(\d{3,4})\s*[-–—.·]?\s*(\d{4})/;
+        function findPhone(preferred) {
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (preferred) {
+              const labeled = /전화\s*번호/.test(line) && !/핸드폰|휴대폰/.test(line);
+              if (!labeled) continue;
+              const m = fixNumChars(line).match(PHONE_RE) || (lines[i + 1] ? fixNumChars(lines[i + 1]).match(PHONE_RE) : null);
+              if (m) return m[1] + "-" + m[2] + "-" + m[3];
+            } else {
+              const m = fixNumChars(line).match(PHONE_RE);
+              if (m) return m[1] + "-" + m[2] + "-" + m[3];
+            }
+          }
+          return "";
+        }
+        res.phone = findPhone(true) || findPhone(false);
+
+        return res;
+      }
+
+      function applyParsedFields(res) {
+        const filled = [];
+        Object.keys(FIELD_LABELS).forEach((k) => {
+          const v = res[k];
+          if (!v) return;
+          fields[k].value = v;
+          filled.push(FIELD_LABELS[k]);
+          fields[k].classList.remove("field-flash");
+          void fields[k].offsetWidth;
+          fields[k].classList.add("field-flash");
+        });
+        return filled;
+      }
+
+      async function handlePhoto(file) {
+        if (!file || ocrRunning) return;
+        if (!/^image\//.test(file.type || "") && !/\.(jpe?g|png|webp|bmp|heic|heif)$/i.test(file.name || "")) {
+          showOcrMsg("사진 파일만 사용할 수 있어요. (JPG · PNG · WEBP)", "error");
+          return;
+        }
+        previewPhoto(file);
+        clearOcrMsg();
+        photoProgressFill.style.width = "4%";
+        ocrRunning = true;
+        setOcrBusy(true);
+        setOcrProgress(4, "사진을 준비하는 중...");
+        let worker = null;
+        try {
+          if (navigator.onLine === false) throw new Error("offline");
+          const imageDataUrl = await prepareImage(file);
+          setOcrProgress(10, "글자 인식 엔진을 준비하는 중...");
+          const Tesseract = await withTimeout(loadTesseract(), 60000, "engine_load_failed");
+          worker = await withTimeout(
+            Tesseract.createWorker("kor+eng", 1, {
+              logger: (m) => {
+                if (!m) return;
+                const pct = typeof m.progress === "number" ? Math.round(10 + m.progress * 78) : null;
+                setOcrProgress(pct, OCR_STATUS_KO[m.status] || "사진에서 글자를 읽는 중...");
+              },
+            }),
+            150000,
+            "engine_timeout"
+          );
+          setOcrProgress(90, "사진에서 글자를 읽는 중...");
+          const { data } = await worker.recognize(imageDataUrl);
+          const rawText = (data && data.text) || "";
+          window.__lastOcrText = rawText; // 확인용 (화면에 저장되지 않음)
+          const parsed = parseOcrText(rawText);
+          const filled = applyParsedFields(parsed);
+          setOcrProgress(100, "글자 인식 완료");
+          if (filled.length === 0) {
+            showOcrMsg(
+              "사진에서 채울 내용을 찾지 못했어요. 사진이 흐리거나 기울어져 있으면 밝은 곳에서 다시 찍어 보시고, 아래 칸에 직접 입력해 주세요.",
+              "error"
+            );
+          } else {
+            showOcrMsg(
+              "사진에서 " + filled.length + "개 항목(" + filled.join(", ") + ")을 채웠어요. 내용을 확인하고 틀린 글자를 고친 뒤 [저장]을 눌러 주세요.",
+              "ok"
+            );
+          }
+        } catch (err) {
+          const code = (err && err.message) || "";
+          let msg = "사진 글자 인식에 실패했어요. 다시 시도하시거나 아래 칸에 직접 입력해 주세요.";
+          if (code === "offline") {
+            msg = "인터넷 연결이 끊겨 있어 글자 인식 엔진을 불러올 수 없어요. 연결한 뒤 다시 시도하시거나 아래 칸에 직접 입력해 주세요.";
+          } else if (code === "engine_timeout") {
+            msg = "글자 인식 엔진을 불러오는 데 시간이 너무 오래 걸려 중단했어요. 인터넷 연결을 확인한 뒤 다시 시도하시거나 아래 칸에 직접 입력해 주세요.";
+          } else if (code === "engine_load_failed") {
+            msg = "글자 인식 엔진을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도하시거나 아래 칸에 직접 입력해 주세요.";
+          } else if (code === "image_load_failed") {
+            msg = "사진을 불러오지 못했어요. 다른 사진을 골라 주세요.";
+          }
+          showOcrMsg(msg, "error");
+        } finally {
+          ocrRunning = false;
+          setOcrBusy(false);
+          if (worker) {
+            try {
+              await worker.terminate();
+            } catch (_) {
+              /* 무시 */
+            }
+          }
+        }
+      }
+
+      photoCameraBtn.addEventListener("click", () => photoCameraInput.click());
+      photoAlbumBtn.addEventListener("click", () => photoAlbumInput.click());
+      [photoCameraInput, photoAlbumInput].forEach((input) => {
+        input.addEventListener("change", () => {
+          const file = input.files && input.files[0];
+          input.value = "";
+          if (file) handlePhoto(file);
+        });
+      });
+      photoResetBtn.addEventListener("click", resetPhotoUI);
 
       function loadAll() {
         try {
@@ -691,6 +1297,7 @@
 
       function openForm(item) {
         formCard.classList.remove("hidden");
+        resetPhotoUI();
         if (item) {
           formTitle.textContent = "고객정보 수정";
           editIdEl.value = item.id;
