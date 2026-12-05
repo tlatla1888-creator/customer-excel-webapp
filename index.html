@@ -577,6 +577,7 @@
         <p class="photo-desc">
           고객 확인서를 사진으로 찍거나 앨범에서 고르면, 글자를 읽어 아래 칸을 자동으로 채워 드립니다.
           사진은 서버로 보내지 않고 이 기기 안에서만 처리됩니다.
+          <br />밝은 곳에서 서류가 화면에 꽉 차게, 반듯하게 찍으면 더 잘 읽힙니다.
         </p>
         <div class="photo-actions">
           <button type="button" class="btn btn-sm" id="photo-camera-btn">📷 사진 찍기</button>
@@ -835,37 +836,141 @@
         return tesseractLoading;
       }
 
-      // 사진을 인식하기 좋게: 너무 큰 사진은 줄이고, 회색조 + 약간의 대비 보정
-      function prepareImage(file) {
+      // 사진을 인식하기 좋게 다듬기
+      //  - 기본("binary"): 회색조 → 배경(조명·그림자) 제거 → 오츠 이진화
+      //    (휴대폰으로 비스듬히 찍은 확인서 사진에서 인식률이 크게 올라갑니다)
+      //  - 대체("plain"): 회색조 + 대비 보정 (이진화가 안 맞는 사진용 두 번째 시도)
+      const OCR_MAX_SIDE = 1800;
+
+      function makeWorkCanvas(img) {
+        const iw = img.naturalWidth || img.width;
+        const ih = img.naturalHeight || img.height;
+        const longest = Math.max(iw, ih);
+        let f = Math.min(1, OCR_MAX_SIDE / longest);
+        if (f === 1 && longest < 1300) f = Math.min(2, 1300 / longest);
+        const w = Math.max(1, Math.round(iw * f));
+        const h = Math.max(1, Math.round(ih * f));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        return canvas;
+      }
+
+      function canvasToGray(canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const px = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+        const gray = new Uint8ClampedArray(w * h);
+        for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+          gray[p] = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+        }
+        return gray;
+      }
+
+      function normalizeAndBinarize(gray, w, h) {
+        // 1) 배경 밝기 추정: 넓은 박스 블러 (적분 이미지로 빠르게)
+        const r = Math.max(8, Math.round(w * 0.02));
+        const iw = w + 1;
+        const integral = new Float64Array(iw * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const rowOff = (y + 1) * iw;
+          const prevOff = y * iw;
+          for (let x = 0; x < w; x++) {
+            rowSum += gray[y * w + x];
+            integral[rowOff + x + 1] = integral[prevOff + x + 1] + rowSum;
+          }
+        }
+        const norm = new Uint8ClampedArray(w * h);
+        const hist = new Uint32Array(256);
+        for (let y = 0; y < h; y++) {
+          const y0 = Math.max(0, y - r);
+          const y1 = Math.min(h, y + r + 1);
+          for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r);
+            const x1 = Math.min(w, x + r + 1);
+            const sum =
+              integral[y1 * iw + x1] - integral[y0 * iw + x1] - integral[y1 * iw + x0] + integral[y0 * iw + x0];
+            const bg = sum / ((y1 - y0) * (x1 - x0));
+            let v = bg > 1 ? (gray[y * w + x] * 255) / bg : gray[y * w + x];
+            v = v < 0 ? 0 : v > 255 ? 255 : v;
+            norm[y * w + x] = v;
+            hist[v | 0]++;
+          }
+        }
+        // 2) 오츠 임계값으로 흑백 분리
+        const total = w * h;
+        let sumAll = 0;
+        for (let i = 0; i < 256; i++) sumAll += i * hist[i];
+        let sumB = 0;
+        let wB = 0;
+        let best = 128;
+        let bestVar = -1;
+        for (let t = 0; t < 256; t++) {
+          wB += hist[t];
+          if (wB === 0) continue;
+          const wF = total - wB;
+          if (wF === 0) break;
+          sumB += t * hist[t];
+          const mB = sumB / wB;
+          const mF = (sumAll - sumB) / wF;
+          const between = wB * wF * (mB - mF) * (mB - mF);
+          if (between > bestVar) {
+            bestVar = between;
+            best = t;
+          }
+        }
+        const bin = new Uint8ClampedArray(w * h);
+        for (let i = 0; i < norm.length; i++) bin[i] = norm[i] > best ? 255 : 0;
+        return bin;
+      }
+
+      function grayToCanvas(values, w, h) {
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        const imgData = ctx.createImageData(w, h);
+        const d = imgData.data;
+        for (let i = 0, p = 0; i < values.length; i++, p += 4) {
+          const v = values[i];
+          d[p] = v;
+          d[p + 1] = v;
+          d[p + 2] = v;
+          d[p + 3] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        return canvas;
+      }
+
+      function prepareImage(file, mode) {
         return new Promise((resolve, reject) => {
           const url = URL.createObjectURL(file);
           const img = new Image();
           img.onload = () => {
             try {
-              const maxSide = 2200;
-              const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-              const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-              const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
-              const canvas = document.createElement("canvas");
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext("2d");
-              ctx.drawImage(img, 0, 0, w, h);
-              try {
-                const data = ctx.getImageData(0, 0, w, h);
-                const px = data.data;
-                for (let i = 0; i < px.length; i += 4) {
-                  let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-                  g = (g - 128) * 1.35 + 128;
-                  g = g < 0 ? 0 : g > 255 ? 255 : g;
-                  px[i] = px[i + 1] = px[i + 2] = g;
+              const canvas = makeWorkCanvas(img);
+              const w = canvas.width;
+              const h = canvas.height;
+              const gray = canvasToGray(canvas);
+              let out;
+              if (mode === "plain") {
+                const v = new Uint8ClampedArray(gray.length);
+                for (let i = 0; i < gray.length; i++) {
+                  let g = (gray[i] - 128) * 1.35 + 128;
+                  v[i] = g < 0 ? 0 : g > 255 ? 255 : g;
                 }
-                ctx.putImageData(data, 0, 0);
-              } catch (_) {
-                /* 캔버스 픽셀 접근이 막혀도 원본 그대로 인식 시도 */
+                out = grayToCanvas(v, w, h);
+              } else {
+                out = grayToCanvas(normalizeAndBinarize(gray, w, h), w, h);
               }
+              const dataUrl = out.toDataURL("image/png");
               URL.revokeObjectURL(url);
-              resolve(canvas.toDataURL("image/jpeg", 0.92));
+              resolve(dataUrl);
             } catch (e) {
               URL.revokeObjectURL(url);
               reject(new Error("image_load_failed"));
@@ -905,6 +1010,24 @@
         return out;
       }
 
+      function firstDateIn(str) {
+        if (!str) return "";
+        const re = /((?:19|20)\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})\s*일?/;
+        const m = String(str).match(re);
+        return m ? toIsoDate(m[1], m[2], m[3]) : "";
+      }
+
+      function allDatesIn(str) {
+        const out = [];
+        const re = /((?:19|20)\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})\s*일?/g;
+        let m;
+        while ((m = re.exec(String(str || "")))) {
+          const v = toIsoDate(m[1], m[2], m[3]);
+          if (v) out.push(v);
+        }
+        return out;
+      }
+
       function matchCustomerNo(s) {
         const t = fixNumChars(s);
         const m = t.match(/(\d{1,2})\s*[-–—]\s*(\d{2})\s*[-–—]\s*(\d{6})\s*[-–—]\s*(\d{4})/);
@@ -919,6 +1042,7 @@
 
       function cleanupName(v) {
         let s = String(v || "").replace(/^[\s:：\/·|\-]+/, "").trim();
+        s = s.split(/\s*\|\s*/)[0];
         s = s.split(/\s{2,}/)[0];
         s = s.replace(/(사업자|전화|핸드폰|휴대폰|주소|설치|계약|구분|번호|대표자).*$/, "").trim();
         s = s.replace(/[\s:：\/·|\-]+$/, "").trim();
@@ -939,7 +1063,7 @@
         const text = String(rawText || "").replace(/\r/g, "\n").replace(/\u00a0/g, " ");
         const lines = text
           .split("\n")
-          .map((l) => l.replace(/[|｜]/g, " ").replace(/\s+/g, " ").trim())
+          .map((l) => l.replace(/[|｜]/g, " | ").replace(/\s+/g, " ").trim())
           .filter(Boolean);
         const flat = lines.join("\n");
         const res = { customerNo: "", customerName: "", phone: "", contractDate: "", expiryDate: "", address: "" };
@@ -963,29 +1087,42 @@
           }
         }
 
-        // 계약일 / 만기일 (표 라벨 기준)
+        // 계약일 / 만기일: 표의 라벨 바로 뒤에 오는 날짜를 사용
+        const DATE_LABEL_RE = /(계약\s*만료\s*예정일|계약\s*만기일|만료\s*예정일|만기\s*일|만료일|계약\s*일자|계약일)/g;
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
-          const next = lines[i + 1] || "";
-          const ds = findDates(line);
-          const target = ds.length ? ds : findDates(next);
-          if (!target.length) continue;
-          const isExpiry = /만료|만기|종료/.test(line);
-          const isContract = /계약\s*일|계약일자|계약\s*일자/.test(line);
-          if (isExpiry && !res.expiryDate) res.expiryDate = target[0];
-          else if (isContract && !isExpiry && !res.contractDate) res.contractDate = target[0];
+          const marks = [];
+          DATE_LABEL_RE.lastIndex = 0;
+          let mm;
+          while ((mm = DATE_LABEL_RE.exec(line))) {
+            marks.push({ label: mm[0].replace(/\s+/g, ""), end: mm.index + mm[0].length });
+          }
+          if (!marks.length) continue;
+          for (let k = 0; k < marks.length; k++) {
+            const stop = k + 1 < marks.length ? line.indexOf("|", marks[k].end) : -1;
+            let chunk = line.slice(marks[k].end, stop > -1 ? stop : line.length);
+            chunk = chunk.replace(/^[\s:：|\/\-]+/, "").slice(0, 30);
+            let d = firstDateIn(chunk);
+            if (!d) d = firstDateIn((lines[i + 1] || "").slice(0, 30));
+            if (!d) continue;
+            if (/만료|만기/.test(marks[k].label)) {
+              if (!res.expiryDate) res.expiryDate = d;
+            } else if (!res.contractDate) {
+              res.contractDate = d;
+            }
+          }
         }
 
-        // 라벨을 못 읽었을 때: 가장 이른 날짜 = 계약일, 가장 늦은 날짜 = 만기일
+        // 라벨을 못 읽었을 때: 2년 이상 떨어진 날짜가 있을 때만 계약일/만기일로 추정
         if (!res.contractDate || !res.expiryDate) {
-          const all = [];
-          lines.forEach((l) => findDates(l).forEach((d) => all.push(d)));
-          const uniq = Array.from(new Set(all)).sort();
-          if (uniq.length) {
-            if (!res.contractDate) res.contractDate = uniq[0];
-            if (!res.expiryDate) {
-              const later = uniq.filter((d) => d > res.contractDate);
-              res.expiryDate = later.length ? later[later.length - 1] : "";
+          const uniq = Array.from(new Set(allDatesIn(flat))).sort();
+          if (uniq.length >= 2) {
+            const earliest = uniq[0];
+            const latest = uniq[uniq.length - 1];
+            const minGap = parseInt(earliest.slice(0, 4), 10) + 2 + earliest.slice(4);
+            if (latest >= minGap) {
+              if (!res.contractDate) res.contractDate = earliest;
+              if (!res.expiryDate) res.expiryDate = latest;
             }
           }
         }
@@ -995,6 +1132,7 @@
           /고객\s*명\s*[/·]?\s*상\s*호\s*[:：]?\s*([^\n]+)/,
           /고객\s*성함\s*[:：]?\s*([^\n]+)/,
           /계약\s*자\s*명\s*[:：]?\s*([^\n]+)/,
+          /상\s*호\s*명\s*[:：]?\s*([^\n]+)/,
           /성\s*명\s*[:：]?\s*([^\n]+)/,
           /상\s*호\s*[:：]?\s*([^\n]+)/,
         ];
@@ -1016,36 +1154,58 @@
           if (!v && lines[i + 1]) v = lines[i + 1];
           v = v.replace(/^[:：\/\-·|]+\s*/, "").trim();
           v = v.split(/(설치\s*시|접수\s*시|특이\s*사항|전화\s*번호|핸드폰)/)[0].trim();
+          v = v.replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim();
           if (isAddressLike(v)) {
             res.address = v;
             break;
           }
         }
 
-        // 전화번호
-        const PHONE_RE = /(0\d{1,2})\s*[-–—.·]?\s*(\d{3,4})\s*[-–—.·]?\s*(\d{4})/;
-        function findPhone(preferred) {
-          for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            if (preferred) {
-              const labeled = /전화\s*번호/.test(line) && !/핸드폰|휴대폰/.test(line);
-              if (!labeled) continue;
-              const m = fixNumChars(line).match(PHONE_RE) || (lines[i + 1] ? fixNumChars(lines[i + 1]).match(PHONE_RE) : null);
-              if (m) return m[1] + "-" + m[2] + "-" + m[3];
-            } else {
-              const m = fixNumChars(line).match(PHONE_RE);
-              if (m) return m[1] + "-" + m[2] + "-" + m[3];
-            }
+        // 전화번호: 라벨 바로 뒤의 번호를 우선 사용
+        const PHONE_TOKEN = /(?:^|[^\d])(0\d{1,2})\s*[-–—.·]?\s*(\d{3,4})\s*[-–—.·]?\s*(\d{4})(?!\d)/;
+        const PHONE_LABEL_RE = /(전화\s*번호|핸드폰\s*번호|휴대폰\s*번호|휴대\s*전화|연락처|모바일)/g;
+        function phoneAfterLabel(line, i, wantMobile) {
+          const marks = [];
+          PHONE_LABEL_RE.lastIndex = 0;
+          let mm;
+          while ((mm = PHONE_LABEL_RE.exec(line))) {
+            marks.push({ label: mm[0], end: mm.index + mm[0].length });
+          }
+          for (let k = 0; k < marks.length; k++) {
+            const isMobile = /핸드폰|휴대|모바일/.test(marks[k].label);
+            if (isMobile !== wantMobile) continue;
+            const stop = k + 1 < marks.length ? line.indexOf("|", marks[k].end) : -1;
+            let chunk = line.slice(marks[k].end, stop > -1 ? stop : line.length);
+            chunk = fixNumChars(chunk).slice(0, 20);
+            const m = chunk.match(PHONE_TOKEN);
+            if (m) return m[1] + "-" + m[2] + "-" + m[3];
+            const m2 = fixNumChars(lines[i + 1] || "").slice(0, 20).match(PHONE_TOKEN);
+            if (m2) return m2[1] + "-" + m2[2] + "-" + m2[3];
           }
           return "";
         }
-        res.phone = findPhone(true) || findPhone(false);
+        for (const wantMobile of [false, true]) {
+          for (let i = 0; i < lines.length && !res.phone; i++) {
+            res.phone = phoneAfterLabel(lines[i], i, wantMobile);
+          }
+        }
+        if (!res.phone) {
+          for (const line of lines) {
+            if (/사업자|은행|계좌|예약\s*일|년|월|번호/.test(line)) continue;
+            const m = fixNumChars(line).match(PHONE_TOKEN);
+            if (m) {
+              res.phone = m[1] + "-" + m[2] + "-" + m[3];
+              break;
+            }
+          }
+        }
 
         return res;
       }
 
-      function applyParsedFields(res) {
-        const filled = [];
+      window.__parseOcrText = parseOcrText; // 확인용 디버그 훅 (화면에는 영향 없음)
+
+      function applyParsedFields(res) {        const filled = [];
         Object.keys(FIELD_LABELS).forEach((k) => {
           const v = res[k];
           if (!v) return;
@@ -1073,7 +1233,7 @@
         let worker = null;
         try {
           if (navigator.onLine === false) throw new Error("offline");
-          const imageDataUrl = await prepareImage(file);
+          const imageDataUrl = await prepareImage(file, "binary");
           setOcrProgress(10, "글자 인식 엔진을 준비하는 중...");
           const Tesseract = await withTimeout(loadTesseract(), 60000, "engine_load_failed");
           worker = await withTimeout(
@@ -1088,15 +1248,34 @@
             "engine_timeout"
           );
           setOcrProgress(90, "사진에서 글자를 읽는 중...");
-          const { data } = await worker.recognize(imageDataUrl);
-          const rawText = (data && data.text) || "";
-          window.__lastOcrText = rawText; // 확인용 (화면에 저장되지 않음)
+          const first = await worker.recognize(imageDataUrl);
+          const rawText = (first.data && first.data.text) || "";
           const parsed = parseOcrText(rawText);
-          const filled = applyParsedFields(parsed);
+          let filled = applyParsedFields(parsed);
+          let debugText = rawText;
+
+          // 아무 것도 못 채우면 다른 방식으로 한 번 더 읽어 빈 칸만 보충
+          if (filled.length === 0) {
+            setOcrProgress(92, "사진을 다르게 처리해 다시 읽는 중...");
+            try {
+              const plainUrl = await prepareImage(file, "plain");
+              const second = await worker.recognize(plainUrl);
+              const text2 = (second.data && second.data.text) || "";
+              debugText += "\n\n---- second pass ----\n" + text2;
+              const parsed2 = parseOcrText(text2);
+              Object.keys(FIELD_LABELS).forEach((k) => {
+                if (!parsed[k] && parsed2[k]) parsed[k] = parsed2[k];
+              });
+              filled = applyParsedFields(parsed);
+            } catch (_) {
+              /* 두 번째 시도 실패는 무시 */
+            }
+          }
+          window.__lastOcrText = debugText; // 확인용 (화면에 저장되지 않음)
           setOcrProgress(100, "글자 인식 완료");
           if (filled.length === 0) {
             showOcrMsg(
-              "사진에서 채울 내용을 찾지 못했어요. 사진이 흐리거나 기울어져 있으면 밝은 곳에서 다시 찍어 보시고, 아래 칸에 직접 입력해 주세요.",
+              "사진에서 채울 내용을 찾지 못했어요. 밝은 곳에서 서류가 화면에 꽉 차게 반듯이 다시 찍어 보시거나, 아래 칸에 직접 입력해 주세요.",
               "error"
             );
           } else {
