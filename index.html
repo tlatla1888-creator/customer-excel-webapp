@@ -1249,8 +1249,6 @@
         return res;
       }
 
-      window.__parseOcrText = parseOcrText; // 확인용 디버그 훅 (화면에는 영향 없음)
-
       function applyParsedFields(res) {        const filled = [];
         Object.keys(FIELD_LABELS).forEach((k) => {
           const v = res[k];
@@ -1302,8 +1300,6 @@
           const rawText = (first.data && first.data.text) || "";
           const parsed = parseOcrText(rawText);
           let filled = applyParsedFields(parsed);
-          let debugText = rawText;
-
           // 아무 칸도 못 채웠으면 더 큰 해상도 + 이진화로 한 번 더 읽어 빈 칸만 보충
           if (filled.length === 0) {
             setOcrProgress(92, "사진을 다르게 처리해 다시 읽는 중...");
@@ -1311,7 +1307,6 @@
               const plainUrl = await prepareImage(file, "binary", 2800);
               const second = await worker.recognize(plainUrl);
               const text2 = (second.data && second.data.text) || "";
-              debugText += "\n\n---- second pass ----\n" + text2;
               const parsed2 = parseOcrText(text2);
               Object.keys(FIELD_LABELS).forEach((k) => {
                 if (!parsed[k] && parsed2[k]) parsed[k] = parsed2[k];
@@ -1321,7 +1316,6 @@
               /* 두 번째 시도 실패는 무시 */
             }
           }
-          window.__lastOcrText = debugText; // 확인용 (화면에 저장되지 않음)
           setOcrProgress(100, "글자 인식 완료");
           if (filled.length === 0) {
             showOcrMsg(
