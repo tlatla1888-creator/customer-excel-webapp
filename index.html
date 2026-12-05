@@ -842,11 +842,11 @@
       //  - 대체("plain"): 회색조 + 대비 보정 (이진화가 안 맞는 사진용 두 번째 시도)
       const OCR_MAX_SIDE = 2400;
 
-      function makeWorkCanvas(img, maxSide) {
+      function makeWorkCanvas(img, maxSide, allowUpscale) {
         const iw = img.naturalWidth || img.width;
         const ih = img.naturalHeight || img.height;
         const longest = Math.max(iw, ih);
-        const f = Math.min(2.5, (maxSide || OCR_MAX_SIDE) / longest);
+        const f = allowUpscale ? Math.min(2.5, (maxSide || OCR_MAX_SIDE) / longest) : Math.min(1, (maxSide || OCR_MAX_SIDE) / longest);
         const w = Math.max(1, Math.round(iw * f));
         const h = Math.max(1, Math.round(ih * f));
         const canvas = document.createElement("canvas");
@@ -976,32 +976,26 @@
         return canvas;
       }
 
-      function prepareImage(file, mode, maxSide) {
+      //  mode: "raw"  → 사진 그대로 (아주 큰 사진만 줄임). 실내에서 반듯하게 찍은 사진에 가장 정확
+      //        "norm" → 그림자·조명만 없엔 회색조. 어둡거나 그늘진 사진의 두 번째 시도
+      //        "binary" → 이진화. 배경이 복잡한 사진의 마지막 시도
+      function prepareImage(file, mode) {
         return new Promise((resolve, reject) => {
           const url = URL.createObjectURL(file);
           const img = new Image();
           img.onload = () => {
             try {
-              const canvas = makeWorkCanvas(img, maxSide);
-              const w = canvas.width;
-              const h = canvas.height;
-              const gray = canvasToGray(canvas);
-              let out;
-              if (mode === "plain") {
-                const v = new Uint8ClampedArray(gray.length);
-                for (let i = 0; i < gray.length; i++) {
-                  let g = (gray[i] - 128) * 1.35 + 128;
-                  v[i] = g < 0 ? 0 : g > 255 ? 255 : g;
-                }
-                out = grayToCanvas(v, w, h);
-              } else if (mode === "binary") {
-                out = grayToCanvas(normalizeAndBinarize(gray, w, h), w, h);
+              let dataUrl;
+              if (mode === "norm" || mode === "binary") {
+                const canvas = makeWorkCanvas(img, OCR_MAX_SIDE, true);
+                const w = canvas.width;
+                const h = canvas.height;
+                const gray = canvasToGray(canvas);
+                const out = mode === "binary" ? normalizeAndBinarize(gray, w, h) : normalizeToGray(gray, w, h);
+                dataUrl = grayToCanvas(out, w, h).toDataURL("image/jpeg", 0.92);
               } else {
-                // 기본: 배경(조명·그림자)만 없애고 회색조는 그대로 둔다.
-                //   이진화는 Tesseract가 직접 하는 편이 더 정확해서, 여기서는 대비만 살짝 올림
-                out = grayToCanvas(normalizeToGray(gray, w, h), w, h);
+                dataUrl = makeWorkCanvas(img, 2600, false).toDataURL("image/jpeg", 0.92);
               }
-              const dataUrl = out.toDataURL("image/jpeg", 0.92);
               URL.revokeObjectURL(url);
               resolve(dataUrl);
             } catch (e) {
@@ -1065,10 +1059,11 @@
         const t = fixNumChars(s);
         const m = t.match(/(\d{1,2})\s*[-–—]\s*(\d{2})\s*[-–—]\s*(\d{6})\s*[-–—]\s*(\d{4})/);
         if (m) return m[1] + "-" + m[2] + "-" + m[3] + "-" + m[4];
-        const m2 = t.match(/(\d{12,14})/);
+        // 하이픈 없이 붙어 읽힌 13자리(예: 1012503180263 → 1-01-250318-0263)만 보정
+        const m2 = t.match(/(?:^|[^\d])(\d{13})(?!\d)/);
         if (m2) {
           const d = m2[1];
-          return d.slice(0, d.length - 12) + "-" + d.slice(-12, -10) + "-" + d.slice(-10, -4) + "-" + d.slice(-4);
+          return d.slice(0, 1) + "-" + d.slice(1, 3) + "-" + d.slice(3, 9) + "-" + d.slice(9);
         }
         return "";
       }
@@ -1281,7 +1276,7 @@
         let worker = null;
         try {
           if (navigator.onLine === false) throw new Error("offline");
-          const imageDataUrl = await prepareImage(file, "norm");
+          const imageDataUrl = await prepareImage(file, "raw");
           setOcrProgress(10, "글자 인식 엔진을 준비하는 중...");
           const Tesseract = await withTimeout(loadTesseract(), 60000, "engine_load_failed");
           worker = await withTimeout(
@@ -1300,11 +1295,11 @@
           const rawText = (first.data && first.data.text) || "";
           const parsed = parseOcrText(rawText);
           let filled = applyParsedFields(parsed);
-          // 아무 칸도 못 채웠으면 더 큰 해상도 + 이진화로 한 번 더 읽어 빈 칸만 보충
+          // 아무 칸도 못 채웠으면 배경을 정리해 한 번 더 읽고, 빈 칸만 보충
           if (filled.length === 0) {
             setOcrProgress(92, "사진을 다르게 처리해 다시 읽는 중...");
             try {
-              const plainUrl = await prepareImage(file, "binary", 2800);
+              const plainUrl = await prepareImage(file, "norm");
               const second = await worker.recognize(plainUrl);
               const text2 = (second.data && second.data.text) || "";
               const parsed2 = parseOcrText(text2);
