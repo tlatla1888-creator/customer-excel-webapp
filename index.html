@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2f6b4f" />
+  <title>고객정보 엑셀 정리함</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-2: #efece4;
+      --text: #1f1e1b;
+      --muted: #6e6a61;
+      --border: #e2ddd2;
+      --accent: #2f6b4f;
+      --accent-soft: #e4efe9;
+      --accent-text: #ffffff;
+      --danger: #b83b3b;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(31, 30, 27, 0.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151614;
+        --surface: #1f211e;
+        --surface-2: #292c28;
+        --text: #f0eee9;
+        --muted: #a19d94;
+        --border: #323530;
+        --accent: #56a67e;
+        --accent-soft: #1f3329;
+        --accent-text: #0f1713;
+        --danger: #e06c6c;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      line-height: 1.5;
+      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+    }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 16px 24px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.32rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn {
+      border: none;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .btn-ghost {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    .btn-danger {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid var(--border);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .search-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+
+    .sort-select {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      background: var(--surface-2);
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+
+    .view-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .view-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow);
+    }
+
+    .count-badge {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .form-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .span-2 {
+        grid-column: span 2;
+      }
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+    }
+
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table.excel-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 780px;
+      font-size: 0.84rem;
+    }
+
+    table.excel-table th {
+      background: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 10px;
+      white-space: nowrap;
+      border-right: 1px solid rgba(255, 255, 255, 0.16);
+      position: sticky;
+      top: 0;
+    }
+
+    table.excel-table th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    table.excel-table th.sortable:hover {
+      filter: brightness(1.08);
+    }
+
+    .sort-arrow {
+      font-size: 0.72rem;
+      margin-left: 4px;
+      opacity: 0.9;
+    }
+
+    table.excel-table th:last-child {
+      border-right: none;
+    }
+
+    table.excel-table td {
+      padding: 9px 10px;
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    table.excel-table td:last-child {
+      border-right: none;
+      white-space: nowrap;
+    }
+
+    table.excel-table tbody tr:hover {
+      background: var(--surface-2);
+    }
+
+    .col-num {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+      width: 36px;
+    }
+
+    .col-nowrap {
+      white-space: nowrap;
+    }
+
+    .list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 780px) {
+      .list {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .cust-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .cust-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .cust-name {
+      font-size: 1.02rem;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .cust-no {
+      font-size: 0.8rem;
+      color: var(--accent);
+      font-weight: 600;
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .cust-meta {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 12px;
+      font-size: 0.86rem;
+    }
+
+    .cust-meta dt {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .cust-meta dd {
+      margin: 0;
+      word-break: break-word;
+    }
+
+    .cust-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 4px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .empty {
+      text-align: center;
+      padding: 32px 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .footer-note {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title-group">
+        <h1>📋 고객정보 엑셀 정리함</h1>
+        <p>입력한 정보는 이 기기(브라우저)에만 안전하게 저장됩니다</p>
+      </div>
+      <div class="toolbar">
+        <button class="btn btn-ghost" id="toggle-form-btn">+ 고객 추가</button>
+        <button class="btn" id="export-btn">📥 엑셀(.xlsx) 저장</button>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="search-row">
+        <input class="search-input" id="search-input" type="text" placeholder="고객성함, 고객번호, 주소, 전화번호 검색" />
+        <select class="sort-select" id="sort-select" aria-label="정렬 기준">
+          <option value="recent">최근 추가순</option>
+          <option value="name_asc">이름순 (가나다)</option>
+          <option value="name_desc">이름순 (하→가)</option>
+          <option value="contract_asc">계약일순 (오래된순)</option>
+          <option value="contract_desc">계약일순 (최신순)</option>
+          <option value="expiry_asc">만기일순 (임박한순)</option>
+          <option value="expiry_desc">만기일순 (여유있는순)</option>
+        </select>
+        <div class="view-toggle" role="group" aria-label="보기 방식">
+          <button class="view-btn active" id="view-table-btn" data-view="table">표 보기</button>
+          <button class="view-btn" id="view-card-btn" data-view="card">카드</button>
+        </div>
+        <span class="count-badge" id="count-badge">총 0건</span>
+      </div>
+    </div>
+
+    <div class="card hidden" id="form-card">
+      <h2 id="form-title" style="margin:0;font-size:1rem;">새 고객 추가</h2>
+      <input type="hidden" id="edit-id" value="" />
+      <div class="form-grid">
+        <div>
+          <label for="f-no">고객번호</label>
+          <input id="f-no" type="text" placeholder="예: 1-01-250318-0263" />
+        </div>
+        <div>
+          <label for="f-name">고객성함 / 상호</label>
+          <input id="f-name" type="text" placeholder="예: 홍길동 / 주식회사 OO" />
+        </div>
+        <div>
+          <label for="f-phone">전화번호</label>
+          <input id="f-phone" type="text" placeholder="예: 010-5382-9538" />
+        </div>
+        <div>
+          <label for="f-contract">계약일</label>
+          <input id="f-contract" type="text" placeholder="예: 2025-03-21" />
+        </div>
+        <div>
+          <label for="f-expiry">만기일</label>
+          <input id="f-expiry" type="text" placeholder="예: 2030-03-20" />
+        </div>
+        <div>
+          <label for="f-note">비고 (선택)</label>
+          <input id="f-note" type="text" placeholder="핸드폰, 모델명, 특이사항 등" />
+        </div>
+        <div class="span-2">
+          <label for="f-addr">주소</label>
+          <input id="f-addr" type="text" placeholder="전체 주소를 입력하세요" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost btn-sm" id="cancel-form-btn">취소</button>
+        <button class="btn btn-sm" id="save-form-btn">저장</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="table-wrap">
+      <table class="excel-table">
+        <thead>
+          <tr>
+            <th class="col-num">#</th>
+            <th>고객번호</th>
+            <th class="sortable" data-sort-col="name">고객성함<span class="sort-arrow" data-arrow="name"></span></th>
+            <th>전화번호</th>
+            <th class="sortable" data-sort-col="contract">계약일<span class="sort-arrow" data-arrow="contract"></span></th>
+            <th class="sortable" data-sort-col="expiry">만기일<span class="sort-arrow" data-arrow="expiry"></span></th>
+            <th>주소</th>
+            <th>비고</th>
+            <th>관리</th>
+          </tr>
+        </thead>
+        <tbody id="cust-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="list hidden" id="cust-list"></div>
+
+    <p class="footer-note">
+      표 맨 위 고객성함 · 계약일 · 만기일을 누르면 바로 정렬되고, 엑셀 저장도 현재 순서 그대로 내려받아집니다.
+    </p>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "namu_customer_excel_rows_v1";
+      const SORT_KEY = "namu_customer_sort_v1";
+      const VIEW_KEY = "namu_customer_view_v1";
+
+      const tableWrap = document.getElementById("table-wrap");
+      const tbodyEl = document.getElementById("cust-tbody");
+      const listEl = document.getElementById("cust-list");
+      const viewTableBtn = document.getElementById("view-table-btn");
+      const viewCardBtn = document.getElementById("view-card-btn");
+      const countEl = document.getElementById("count-badge");
+      const searchEl = document.getElementById("search-input");
+      const sortEl = document.getElementById("sort-select");
+      const formCard = document.getElementById("form-card");
+      const formTitle = document.getElementById("form-title");
+      const editIdEl = document.getElementById("edit-id");
+      const toggleFormBtn = document.getElementById("toggle-form-btn");
+      const cancelFormBtn = document.getElementById("cancel-form-btn");
+      const saveFormBtn = document.getElementById("save-form-btn");
+      const exportBtn = document.getElementById("export-btn");
+
+      const fields = {
+        customerNo: document.getElementById("f-no"),
+        customerName: document.getElementById("f-name"),
+        phone: document.getElementById("f-phone"),
+        contractDate: document.getElementById("f-contract"),
+        expiryDate: document.getElementById("f-expiry"),
+        address: document.getElementById("f-addr"),
+        note: document.getElementById("f-note"),
+      };
+
+      function loadAll() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveAll(rows) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      }
+
+      function esc(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      const savedSort = sessionStorage.getItem(SORT_KEY);
+      if (savedSort && sortEl.querySelector(`option[value="${savedSort}"]`)) {
+        sortEl.value = savedSort;
+      }
+
+      let viewMode = sessionStorage.getItem(VIEW_KEY) || "table";
+
+      function sortItems(items) {
+        const mode = sortEl.value;
+        const copy = items.slice();
+        const cmpDate = (a, b, field, desc) => {
+          const va = (a[field] || "").trim();
+          const vb = (b[field] || "").trim();
+          if (!va && !vb) return 0;
+          if (!va) return 1;
+          if (!vb) return -1;
+          return desc ? vb.localeCompare(va) : va.localeCompare(vb);
+        };
+        if (mode === "name_asc") {
+          copy.sort((a, b) => (a.customerName || "").localeCompare(b.customerName || "", "ko"));
+        } else if (mode === "name_desc") {
+          copy.sort((a, b) => (b.customerName || "").localeCompare(a.customerName || "", "ko"));
+        } else if (mode === "contract_asc") {
+          copy.sort((a, b) => cmpDate(a, b, "contractDate", false));
+        } else if (mode === "contract_desc") {
+          copy.sort((a, b) => cmpDate(a, b, "contractDate", true));
+        } else if (mode === "expiry_asc") {
+          copy.sort((a, b) => cmpDate(a, b, "expiryDate", false));
+        } else if (mode === "expiry_desc") {
+          copy.sort((a, b) => cmpDate(a, b, "expiryDate", true));
+        } else {
+          copy.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+        }
+        return copy;
+      }
+
+      function getVisibleRows() {
+        const q = searchEl.value.trim().toLowerCase();
+        const all = loadAll();
+        const filtered = q
+          ? all.filter((it) =>
+              [it.customerNo, it.customerName, it.phone, it.address, it.contractDate, it.expiryDate, it.note]
+                .join(" ")
+                .toLowerCase()
+                .includes(q)
+            )
+          : all;
+        return { allCount: all.length, rows: sortItems(filtered) };
+      }
+
+      function applyViewButtons() {
+        viewTableBtn.classList.toggle("active", viewMode === "table");
+        viewCardBtn.classList.toggle("active", viewMode === "card");
+        const mode = sortEl.value;
+        document.querySelectorAll(".sort-arrow[data-arrow]").forEach((el) => {
+          const col = el.getAttribute("data-arrow");
+          if (mode === col + "_asc") el.textContent = "▲";
+          else if (mode === col + "_desc") el.textContent = "▼";
+          else el.textContent = "";
+        });
+      }
+
+      function render() {
+        const q = searchEl.value.trim();
+        const { allCount, rows: filtered } = getVisibleRows();
+        applyViewButtons();
+
+        countEl.textContent = q ? `${filtered.length}건 / 전체 ${allCount}건` : `총 ${allCount}건`;
+
+        if (filtered.length === 0) {
+          tableWrap.classList.add("hidden");
+          listEl.classList.remove("hidden");
+          listEl.innerHTML = `<div class="empty card" style="grid-column:1/-1">${
+            allCount === 0
+              ? "아직 등록된 고객정보가 없어요.<br>오른쪽 위 '+ 고객 추가'를 눌러 입력해 보세요."
+              : "검색 결과가 없어요."
+          }</div>`;
+          return;
+        }
+
+        if (viewMode === "table") {
+          tableWrap.classList.remove("hidden");
+          listEl.classList.add("hidden");
+          tbodyEl.innerHTML = filtered
+            .map((it, idx) => {
+              return `
+              <tr data-id="${esc(it.id)}">
+                <td class="col-num">${idx + 1}</td>
+                <td class="col-nowrap">${esc(it.customerNo || "-")}</td>
+                <td class="col-nowrap"><strong>${esc(it.customerName || "-")}</strong></td>
+                <td class="col-nowrap">${esc(it.phone || "-")}</td>
+                <td class="col-nowrap">${esc(it.contractDate || "-")}</td>
+                <td class="col-nowrap">${esc(it.expiryDate || "-")}</td>
+                <td style="min-width:220px">${esc(it.address || "-")}</td>
+                <td style="min-width:160px">${esc(it.note || "-")}</td>
+                <td>
+                  <button class="btn btn-ghost btn-sm" data-act="edit">수정</button>
+                  <button class="btn btn-danger btn-sm" data-act="del">삭제</button>
+                </td>
+              </tr>`;
+            })
+            .join("");
+          return;
+        }
+
+        tableWrap.classList.add("hidden");
+        listEl.classList.remove("hidden");
+        listEl.innerHTML = filtered
+          .map((it) => {
+            return `
+            <article class="cust-card" data-id="${esc(it.id)}">
+              <div class="cust-top">
+                <h3 class="cust-name">${esc(it.customerName || "이름 없음")}</h3>
+                <span class="cust-no">${esc(it.customerNo || "번호 미입력")}</span>
+              </div>
+              <dl class="cust-meta">
+                <dt>전화번호</dt><dd>${esc(it.phone || "-")}</dd>
+                <dt>계약일</dt><dd>${esc(it.contractDate || "-")}</dd>
+                <dt>만기일</dt><dd>${esc(it.expiryDate || "-")}</dd>
+                <dt>주소</dt><dd>${esc(it.address || "-")}</dd>
+                ${it.note ? `<dt>비고</dt><dd>${esc(it.note)}</dd>` : ""}
+              </dl>
+              <div class="cust-actions">
+                <button class="btn btn-ghost btn-sm" data-act="edit">수정</button>
+                <button class="btn btn-danger btn-sm" data-act="del">삭제</button>
+              </div>
+            </article>`;
+          })
+          .join("");
+      }
+
+      function openForm(item) {
+        formCard.classList.remove("hidden");
+        if (item) {
+          formTitle.textContent = "고객정보 수정";
+          editIdEl.value = item.id;
+          Object.keys(fields).forEach((k) => {
+            fields[k].value = item[k] || "";
+          });
+        } else {
+          formTitle.textContent = "새 고객 추가";
+          editIdEl.value = "";
+          Object.keys(fields).forEach((k) => {
+            fields[k].value = "";
+          });
+        }
+        formCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      function closeForm() {
+        formCard.classList.add("hidden");
+        editIdEl.value = "";
+      }
+
+      toggleFormBtn.addEventListener("click", () => {
+        if (formCard.classList.contains("hidden")) openForm(null);
+        else closeForm();
+      });
+
+      cancelFormBtn.addEventListener("click", closeForm);
+
+      saveFormBtn.addEventListener("click", () => {
+        const id = editIdEl.value || "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const data = {
+          id,
+          customerNo: fields.customerNo.value.trim(),
+          customerName: fields.customerName.value.trim(),
+          phone: fields.phone.value.trim(),
+          contractDate: fields.contractDate.value.trim(),
+          expiryDate: fields.expiryDate.value.trim(),
+          address: fields.address.value.trim(),
+          note: fields.note.value.trim(),
+          updatedAt: new Date().toISOString(),
+        };
+        if (!data.customerName && !data.customerNo) {
+          fields.customerName.focus();
+          return;
+        }
+        const rows = loadAll();
+        const idx = rows.findIndex((r) => r.id === id);
+        if (idx >= 0) rows[idx] = data;
+        else rows.push(data);
+        saveAll(rows);
+        closeForm();
+        render();
+      });
+
+      function handleRowAction(e) {
+        const btn = e.target.closest("button[data-act]");
+        if (!btn) return;
+        const container = btn.closest("[data-id]");
+        if (!container) return;
+        const id = container.getAttribute("data-id");
+        const act = btn.getAttribute("data-act");
+
+        if (act === "edit") {
+          const obj = loadAll().find((r) => r.id === id);
+          if (obj) openForm(obj);
+        } else if (act === "del") {
+          if (btn.dataset.confirming === "1") {
+            saveAll(loadAll().filter((r) => r.id !== id));
+            render();
+          } else {
+            btn.dataset.confirming = "1";
+            btn.textContent = "한번 더 눌러 삭제";
+            setTimeout(() => {
+              if (btn.isConnected) {
+                btn.dataset.confirming = "";
+                btn.textContent = "삭제";
+              }
+            }, 3000);
+          }
+        }
+      }
+
+      listEl.addEventListener("click", handleRowAction);
+      tbodyEl.addEventListener("click", handleRowAction);
+      searchEl.addEventListener("input", render);
+
+      sortEl.addEventListener("change", () => {
+        sessionStorage.setItem(SORT_KEY, sortEl.value);
+        render();
+      });
+
+      document.querySelectorAll("th.sortable[data-sort-col]").forEach((th) => {
+        th.addEventListener("click", () => {
+          const col = th.getAttribute("data-sort-col");
+          const asc = col + "_asc";
+          const desc = col + "_desc";
+          sortEl.value = sortEl.value === asc ? desc : asc;
+          sessionStorage.setItem(SORT_KEY, sortEl.value);
+          render();
+        });
+      });
+
+      viewTableBtn.addEventListener("click", () => {
+        viewMode = "table";
+        sessionStorage.setItem(VIEW_KEY, viewMode);
+        render();
+      });
+      viewCardBtn.addEventListener("click", () => {
+        viewMode = "card";
+        sessionStorage.setItem(VIEW_KEY, viewMode);
+        render();
+      });
+
+      // Pure-JS minimal XLSX (ZIP STORE) generator with UTF-8 Korean support
+      const crcTable = (() => {
+        const t = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          t[i] = c >>> 0;
+        }
+        return t;
+      })();
+
+      function crc32(bytes) {
+        let c = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      }
+
+      function makeZip(entries) {
+        const enc = new TextEncoder();
+        const locals = [];
+        const centrals = [];
+        let offset = 0;
+
+        for (const e of entries) {
+          const nameBytes = enc.encode(e.name);
+          const dataBytes = enc.encode(e.content);
+          const crc = crc32(dataBytes);
+
+          const lh = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(lh.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true);
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, dataBytes.length, true);
+          lv.setUint32(22, dataBytes.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          lh.set(nameBytes, 30);
+
+          locals.push(lh, dataBytes);
+
+          const ch = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(ch.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, dataBytes.length, true);
+          cv.setUint32(24, dataBytes.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0, true);
+          cv.setUint32(42, offset, true);
+          ch.set(nameBytes, 46);
+
+          centrals.push(ch);
+          offset += lh.length + dataBytes.length;
+        }
+
+        const cSize = centrals.reduce((s, a) => s + a.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, cSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...locals, ...centrals, eocd], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+      }
+
+      function xmlEsc(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function colLetter(n) {
+        let s = "";
+        while (n > 0) {
+          const m = (n - 1) % 26;
+          s = String.fromCharCode(65 + m) + s;
+          n = Math.floor((n - 1) / 26);
+        }
+        return s;
+      }
+
+      function buildXlsxBlob(rows) {
+        const headers = ["고객번호", "고객성함", "전화번호", "계약일", "만기일", "주소", "비고"];
+        const keys = ["customerNo", "customerName", "phone", "contractDate", "expiryDate", "address", "note"];
+
+        const sheetRows = [headers, ...rows.map((r) => keys.map((k) => r[k] || ""))]
+          .map((vals, rIdx) => {
+            const rNum = rIdx + 1;
+            const cells = vals
+              .map((v, cIdx) => {
+                const ref = colLetter(cIdx + 1) + rNum;
+                const sAttr = rIdx === 0 ? ' s="1"' : "";
+                return `<c r="${ref}" t="inlineStr"${sAttr}><is><t>${xmlEsc(v)}</t></is></c>`;
+              })
+              .join("");
+            return `<row r="${rNum}">${cells}</row>`;
+          })
+          .join("");
+
+        const worksheet =
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+          `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+          `<cols>` +
+          `<col min="1" max="1" width="20" customWidth="1"/>` +
+          `<col min="2" max="2" width="20" customWidth="1"/>` +
+          `<col min="3" max="3" width="18" customWidth="1"/>` +
+          `<col min="4" max="5" width="14" customWidth="1"/>` +
+          `<col min="6" max="6" width="44" customWidth="1"/>` +
+          `<col min="7" max="7" width="30" customWidth="1"/>` +
+          `</cols>` +
+          `<sheetData>${sheetRows}</sheetData></worksheet>`;
+
+        const styles =
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+          `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+          `<fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font>` +
+          `<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font></fonts>` +
+          `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
+          `<fill><patternFill patternType="solid"><fgColor rgb="FF2F6B4F"/></patternFill></fill></fills>` +
+          `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+          `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+          `<cellXfs count="2">` +
+          `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+          `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
+          `</cellXfs></styleSheet>`;
+
+        const workbook =
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+          `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+          `<sheets><sheet name="고객정보" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+
+        const wbRels =
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+          `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+          `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+          `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+          `</Relationships>`;
+
+        const rootRels =
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+          `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+          `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+          `</Relationships>`;
+
+        const contentTypes =
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+          `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+          `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          `<Default Extension="xml" ContentType="application/xml"/>` +
+          `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+          `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+          `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+          `</Types>`;
+
+        return makeZip([
+          { name: "[Content_Types].xml", content: contentTypes },
+          { name: "_rels/.rels", content: rootRels },
+          { name: "xl/workbook.xml", content: workbook },
+          { name: "xl/_rels/workbook.xml.rels", content: wbRels },
+          { name: "xl/styles.xml", content: styles },
+          { name: "xl/worksheets/sheet1.xml", content: worksheet },
+        ]);
+      }
+
+      exportBtn.addEventListener("click", () => {
+        const { rows } = getVisibleRows();
+        if (rows.length === 0) return;
+        const blob = buildXlsxBlob(rows);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `고객정보_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
