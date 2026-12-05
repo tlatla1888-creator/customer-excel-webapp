@@ -842,11 +842,11 @@
       //  - 대체("plain"): 회색조 + 대비 보정 (이진화가 안 맞는 사진용 두 번째 시도)
       const OCR_MAX_SIDE = 2400;
 
-      function makeWorkCanvas(img) {
+      function makeWorkCanvas(img, maxSide) {
         const iw = img.naturalWidth || img.width;
         const ih = img.naturalHeight || img.height;
         const longest = Math.max(iw, ih);
-        const f = Math.min(2.5, OCR_MAX_SIDE / longest);
+        const f = Math.min(2.5, (maxSide || OCR_MAX_SIDE) / longest);
         const w = Math.max(1, Math.round(iw * f));
         const h = Math.max(1, Math.round(ih * f));
         const canvas = document.createElement("canvas");
@@ -928,8 +928,38 @@
         return bin;
       }
 
-      function grayToCanvas(values, w, h) {
-        const canvas = document.createElement("canvas");
+      function normalizeToGray(gray, w, h) {
+        const r = Math.max(12, Math.round(w * 0.06));
+        const iw = w + 1;
+        const integral = new Float64Array(iw * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const rowOff = (y + 1) * iw;
+          const prevOff = y * iw;
+          for (let x = 0; x < w; x++) {
+            rowSum += gray[y * w + x];
+            integral[rowOff + x + 1] = integral[prevOff + x + 1] + rowSum;
+          }
+        }
+        const out = new Uint8ClampedArray(w * h);
+        for (let y = 0; y < h; y++) {
+          const y0 = Math.max(0, y - r);
+          const y1 = Math.min(h, y + r + 1);
+          for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r);
+            const x1 = Math.min(w, x + r + 1);
+            const sum =
+              integral[y1 * iw + x1] - integral[y0 * iw + x1] - integral[y1 * iw + x0] + integral[y0 * iw + x0];
+            const bg = sum / ((y1 - y0) * (x1 - x0));
+            let v = bg > 1 ? (gray[y * w + x] * 255) / bg : gray[y * w + x];
+            v = (v - 128) * 1.2 + 128;
+            out[y * w + x] = v < 0 ? 0 : v > 255 ? 255 : v;
+          }
+        }
+        return out;
+      }
+
+      function grayToCanvas(values, w, h) {        const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext("2d");
@@ -946,13 +976,13 @@
         return canvas;
       }
 
-      function prepareImage(file, mode) {
+      function prepareImage(file, mode, maxSide) {
         return new Promise((resolve, reject) => {
           const url = URL.createObjectURL(file);
           const img = new Image();
           img.onload = () => {
             try {
-              const canvas = makeWorkCanvas(img);
+              const canvas = makeWorkCanvas(img, maxSide);
               const w = canvas.width;
               const h = canvas.height;
               const gray = canvasToGray(canvas);
@@ -964,10 +994,14 @@
                   v[i] = g < 0 ? 0 : g > 255 ? 255 : g;
                 }
                 out = grayToCanvas(v, w, h);
-              } else {
+              } else if (mode === "binary") {
                 out = grayToCanvas(normalizeAndBinarize(gray, w, h), w, h);
+              } else {
+                // 기본: 배경(조명·그림자)만 없애고 회색조는 그대로 둔다.
+                //   이진화는 Tesseract가 직접 하는 편이 더 정확해서, 여기서는 대비만 살짝 올림
+                out = grayToCanvas(normalizeToGray(gray, w, h), w, h);
               }
-              const dataUrl = out.toDataURL("image/png");
+              const dataUrl = out.toDataURL("image/jpeg", 0.92);
               URL.revokeObjectURL(url);
               resolve(dataUrl);
             } catch (e) {
@@ -1151,7 +1185,7 @@
           if (!m) continue;
           let v = (m[1] || "").trim();
           if (!v && lines[i + 1]) v = lines[i + 1];
-          v = v.replace(/^[:：\/\-·|]+\s*/, "").trim();
+          v = v.replace(/^[\s.:：\/\-·|\[\](){}'"~`]+/, "").trim();
           v = v.split(/(설치\s*시|접수\s*시|특이\s*사항|전화\s*번호|핸드폰)/)[0].trim();
           v = v.replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim();
           if (isAddressLike(v)) {
@@ -1232,7 +1266,7 @@
         let worker = null;
         try {
           if (navigator.onLine === false) throw new Error("offline");
-          const imageDataUrl = await prepareImage(file, "binary");
+          const imageDataUrl = await prepareImage(file, "norm");
           setOcrProgress(10, "글자 인식 엔진을 준비하는 중...");
           const Tesseract = await withTimeout(loadTesseract(), 60000, "engine_load_failed");
           worker = await withTimeout(
@@ -1253,11 +1287,11 @@
           let filled = applyParsedFields(parsed);
           let debugText = rawText;
 
-          // 아무 것도 못 채우면 다른 방식으로 한 번 더 읽어 빈 칸만 보충
+          // 아무 칸도 못 채웠으면 더 큰 해상도 + 이진화로 한 번 더 읽어 빈 칸만 보충
           if (filled.length === 0) {
             setOcrProgress(92, "사진을 다르게 처리해 다시 읽는 중...");
             try {
-              const plainUrl = await prepareImage(file, "plain");
+              const plainUrl = await prepareImage(file, "binary", 2800);
               const second = await worker.recognize(plainUrl);
               const text2 = (second.data && second.data.text) || "";
               debugText += "\n\n---- second pass ----\n" + text2;
