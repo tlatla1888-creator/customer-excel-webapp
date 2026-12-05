@@ -1188,6 +1188,19 @@
             break;
           }
         }
+        // 라벨을 못 읽었을 때: 주소처럼 보이는 줄을 찾아 채움
+        if (!res.address) {
+          for (const line of lines) {
+            if (/설치\s*시|특이\s*사항|전화|핸드폰|계약|사업자/.test(line)) continue;
+            const m = line.match(/(.*(?:시|구|군)\s+.*(?:로|길|동).*\d.*)/);
+            const cand = m ? m[1].replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim() : "";
+            const korean = (cand.match(/[가-힣]/g) || []).length;
+            if (korean >= 4 && /\d/.test(cand) && isAddressLike(cand)) {
+              res.address = cand;
+              break;
+            }
+          }
+        }
 
         // 전화번호: 라벨 바로 뒤의 번호를 우선 사용
         function formatPhoneDigits(digits) {
