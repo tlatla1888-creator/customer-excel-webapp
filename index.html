@@ -1193,7 +1193,8 @@
           for (const line of lines) {
             if (/설치\s*시|특이\s*사항|전화|핸드폰|계약|사업자/.test(line)) continue;
             const m = line.match(/(.*(?:시|구|군)\s+.*(?:로|길|동).*\d.*)/);
-            const cand = m ? m[1].replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim() : "";
+            let cand = m ? m[1].replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim() : "";
+            cand = cand.replace(/^[^가-힣]+/, "").trim();
             const korean = (cand.match(/[가-힣]/g) || []).length;
             if (korean >= 4 && /\d/.test(cand) && isAddressLike(cand)) {
               res.address = cand;
