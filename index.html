@@ -840,14 +840,13 @@
       //  - 기본("binary"): 회색조 → 배경(조명·그림자) 제거 → 오츠 이진화
       //    (휴대폰으로 비스듬히 찍은 확인서 사진에서 인식률이 크게 올라갑니다)
       //  - 대체("plain"): 회색조 + 대비 보정 (이진화가 안 맞는 사진용 두 번째 시도)
-      const OCR_MAX_SIDE = 1800;
+      const OCR_MAX_SIDE = 2400;
 
       function makeWorkCanvas(img) {
         const iw = img.naturalWidth || img.width;
         const ih = img.naturalHeight || img.height;
         const longest = Math.max(iw, ih);
-        let f = Math.min(1, OCR_MAX_SIDE / longest);
-        if (f === 1 && longest < 1300) f = Math.min(2, 1300 / longest);
+        const f = Math.min(2.5, OCR_MAX_SIDE / longest);
         const w = Math.max(1, Math.round(iw * f));
         const h = Math.max(1, Math.round(ih * f));
         const canvas = document.createElement("canvas");
@@ -873,7 +872,7 @@
 
       function normalizeAndBinarize(gray, w, h) {
         // 1) 배경 밝기 추정: 넓은 박스 블러 (적분 이미지로 빠르게)
-        const r = Math.max(8, Math.round(w * 0.02));
+        const r = Math.max(12, Math.round(w * 0.06));
         const iw = w + 1;
         const integral = new Float64Array(iw * (h + 1));
         for (let y = 0; y < h; y++) {
